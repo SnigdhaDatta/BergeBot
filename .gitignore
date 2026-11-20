@@ -1,0 +1,13 @@
+# dependencies
+node_modules/
+
+# secrets — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+private-key.pem
+
+# logs and OS noise
+*.log
+.DS_Store
