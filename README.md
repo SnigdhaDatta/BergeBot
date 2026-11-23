@@ -1,8 +1,8 @@
-# reviewer
+# BergeBot
 
 An AI code reviewer that lives inside GitHub pull requests. Install the GitHub App, open a PR, and the bot posts inline review comments on the lines that matter.
 
-Working name: `reviewer` (final name TBD).
+Tagline: *BergeBot — a second pair of eyes for every diff.*
 
 **Status:** Phase 1, Milestone 1 — in progress. The bot does not review code yet.
 
@@ -112,7 +112,7 @@ Rules for the build: one milestone at a time, no extra abstractions, no Turborep
 Only folders that exist are marked ✅.
 
 ```
-reviewer/
+bergebot/
 ├── server/              ✅ Hono server (webhook receiver, later worker)
 │   └── src/
 │       ├── index.ts          server entrypoint
