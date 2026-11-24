@@ -1,0 +1,34 @@
+{
+  "name": "server",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "bun run --watch src/index.ts",
+    "worker": "bun run --watch src/worker.ts",
+    "start": "bun run src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --minify",
+    "test": "bun test",
+    "lint": "bun lint",
+    "pre-commit": "bun run lint && bun run test",
+    "smee": "bun run scripts/dev-smee.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "smee-client": "^5.0.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.124",
+    "ai": "^7.0.179",
+    "bullmq": "^6.7.8",
+    "hono": "^4.13.19",
+    "ioredis": "^6.1.0",
+    "octokit": "^5.0.5",
+    "zod": "^4.6.7"
+  }
+}
