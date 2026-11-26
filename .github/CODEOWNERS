@@ -1,0 +1,27 @@
+# Changing any of these files requires the owner's review — they control the
+# bot's config, prompt, dependencies and CI. BergeBot also posts a WARNING
+# comment on PRs that touch them (see SENSITIVE_PATHS in handlePullRequest.ts).
+#
+# Enable on GitHub: Settings -> Branches -> main -> Require review from Code Owners
+#
+# Example: a PR editing server/src/env.ts automatically requests @SnigdhaDatta
+
+# Validated config + LLM rules
+/server/src/env.ts               @SnigdhaDatta
+/server/src/review/prompt.ts     @SnigdhaDatta
+
+# Dependencies + install scripts (supply chain)
+/package.json                    @SnigdhaDatta
+/server/package.json             @SnigdhaDatta
+
+# Sample secrets file (the real .env is never committed)
+/server/.env.example             @SnigdhaDatta
+
+# Database schema
+/server/supabase/                @SnigdhaDatta
+
+# CI/CD and this file itself
+/.github/                        @SnigdhaDatta
+
+# Deploy config
+/docker-compose.yml              @SnigdhaDatta
