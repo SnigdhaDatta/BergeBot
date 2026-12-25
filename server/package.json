@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
+    "pino-pretty": "^13.2.0",
     "smee-client": "^5.0.0",
     "typescript": "^7.0.2"
   },
@@ -30,6 +31,7 @@
     "hono": "^4.13.19",
     "ioredis": "^6.1.0",
     "octokit": "^5.0.5",
+    "pino": "^10.4.0",
     "zod": "^4.6.7"
   }
 }
