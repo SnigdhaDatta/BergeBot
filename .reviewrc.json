@@ -1,0 +1,16 @@
+{
+  "ignorePaths": [
+    "docs/**",
+    "**/*.md",
+    "**/*.snap",
+    "evals/cases/**",
+    "client/public/**",
+    ".github/ISSUE_TEMPLATE/**"
+  ],
+  "extraSensitivePaths": [
+    "server/supabase/**",
+    "docker-compose.yml",
+    "server/src/db/**"
+  ],
+  "limitComment": true
+}
