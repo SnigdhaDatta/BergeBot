@@ -41,7 +41,7 @@ const { data: installation } = await app.octokit.rest.apps.getRepoInstallation({
 const octokit = await app.getInstallationOctokit(installation.id); // Create an Octokit instance for the installation, which allows us to make authenticated requests to the GitHub API on behalf of the app installation.
 
 // Fetch the pull request details, load the repository configuration, get the list of changed files, filter out ignored files, and fit the remaining files to the budget specified in the configuration. This prepares the necessary data for capturing the expected findings for the pull request.
-const { data: pr } = await app.octokit.rest.pulls.get({ owner, repo, pull_number: prNumber }); // Fetch the pull request details using the GitHub API.
+const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: prNumber }); // Fetch the pull request details using the GitHub API.
 const config = await loadRepoConfig(octokit, owner, repo); // Load the repository configuration using the Octokit instance.
 const changedFiles = await getChangedFiles(octokit, owner, repo, prNumber); // Get the list of files changed in the pull request using the Octokit instance.
 const allowedFiles = changedFiles.filter(f => !matchesAnyGlob(f.fileName, config.ignorePaths)); // Filter the changed files to include only those that are not ignored based on the repository configuration and doesn't match any ignore globs.

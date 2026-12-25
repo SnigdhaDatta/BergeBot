@@ -1,0 +1,69 @@
+{
+  "title": "Add Smee client for webhook proxy and test LLM script",
+  "files": [
+    {
+      "fileName": "server/scripts/dev-smee.ts",
+      "status": "added",
+      "additions": 19,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,19 @@\n+import SmeeClient from \"smee-client\";\n+\n+const webhookProxyUrl = Bun.env.WEBHOOK_PROXY_URL;\n+const webhookTarget = Bun.env.WEBHOOK_TARGET ?? \"http://localhost:3000/webhook\";\n+\n+if (!webhookProxyUrl) {\n+  throw new Error(\"WEBHOOK_PROXY_URL is required (see server/.env.example)\");\n+}\n+\n+const smee = new SmeeClient({\n+  source: webhookProxyUrl,\n+  target: webhookTarget,\n+  logger: console,\n+});\n+\n+const events = smee.start();\n+\n+// Stop forwarding events\n+// events.close()"
+    },
+    {
+      "fileName": "server/scripts/test-llm.ts",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,9 @@\n+import { generateText } from \"ai\";\n+import { model } from \"../src/review/llm\";;\n+\n+const { text, usage } = await generateText({\n+  model: model,\n+  prompt: \"Write a short poem about the beauty of nature.\",\n+});\n+\n+console.log(text,usage);"
+    }
+  ],
+  "relatedCode": [
+    {
+      "id": 10,
+      "path": "server/package.json",
+      "start_line": 1,
+      "end_line": 35,
+      "content": "{\n  \"name\": \"server\",\n  \"module\": \"index.ts\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"typecheck\": \"tsc --noEmit\",\n    \"dev\": \"bun run --watch src/index.ts\",\n    \"worker\": \"bun run --watch src/worker.ts\",\n    \"start\": \"bun run src/index.ts\",\n    \"build\": \"bun build src/index.ts --outdir dist --minify\",\n    \"test\": \"bun test\",\n    \"lint\": \"bun lint\",\n    \"pre-commit\": \"bun run lint && bun run test\",\n    \"smee\": \"bun run scripts/dev-smee.ts\"\n  },\n  \"devDependencies\": {\n    \"@types/bun\": \"^1.4.4\",\n    \"smee-client\": \"^5.0.0\",\n    \"typescript\": \"^7.0.2\"\n  },\n  \"peerDependencies\": {\n    \"typescript\": \"^7\"\n  },\n  \"dependencies\": {\n    \"@ai-sdk/google\": \"^4.0.124\",\n    \"@supabase/supabase-js\": \"^2.119.2\",\n    \"ai\": \"^7.0.179\",\n    \"bullmq\": \"^6.7.8\",\n    \"hono\": \"^4.13.19\",\n    \"ioredis\": \"^6.1.0\",\n    \"octokit\": \"^5.0.5\",\n    \"zod\": \"^4.6.7\"\n  }\n}",
+      "similarity": 0.675529926450093
+    },
+    {
+      "id": 6,
+      "path": "README.md",
+      "start_line": 151,
+      "end_line": 210,
+      "content": "PORT=3000\n```\n\nLater phases add `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY_PATH`, `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`.\n\n### 3. Run\n\n```bash\nbun run dev\ncurl http://localhost:3000/health\n```\n\n### 4. Test with a fake signed webhook (no GitHub needed)\n\n```bash\nbun run webhook:test\n```\n\n### 5. Test with a real PR\n\n```bash\nbunx smee-client -u https://smee.io/<your-channel> -t http://localhost:3000/webhook\n```\n\nGitHub App settings:\n\n- Webhook URL: the smee URL\n- Webhook secret: same value as `GITHUB_WEBHOOK_SECRET`\n- Repository permissions: **Pull requests: Read & write**, **Contents: Read-only**, **Metadata: Read-only**\n- Events: **Pull request** (add **Push** in Phase 3)\n- Installed on: any account (public app)\n\n---\n\n## Security rules (non-negotiable)\n\n- Verify `x-hub-signature-256` on the **raw** body for every webhook. Never parse first.\n- Compare signatures with a timing-safe function.\n- Minimum GitHub permissions. Never log tokens, private keys or raw secrets.\n- Treat PR code, titles and comments as untrusted input — prompt injection lives there.\n- Give the LLM no tools that can execute commands or touch the network.\n- Server uses the Supabase **service role key**; the dashboard uses the anon key + RLS.\n- Each installation's data is isolated.\n- A public bot is a cost risk: per-installation limits or bring-your-own-key before launch.\n\n---\n\n## Notes and decisions\n\n- **Bun over Node** for development speed and a zero-config TypeScript runner.\n- **No ORM.** SQL migrations and typed `supabase-js` calls.\n- **No Turborepo.** Two apps (`server`, `dashboard`) do not need a monorepo tool.\n- **No auto-approve.** The bot only ever comments.\n- **Phase discipline.** Folders appear when their phase starts.\n\n## Reference\n\n[AdarshVMore/AI-Code-Reviewer](https://github.com/AdarshVMore/AI-Code-Reviewer) (ReviewPilot, MIT) — Express + Next.js. Studied for `.reviewrc.json`, example review output, and deployment shape. No code is copied. Its own roadmap lists codebase memory and review-quality scoring as future work; those are exactly the parts this project builds (Phase 3 and Phase 4).\n\n## Docs",
+      "similarity": 0.65662348974558
+    },
+    {
+      "id": 4,
+      "path": "README.md",
+      "start_line": 51,
+      "end_line": 110,
+      "content": "```\n\nSeparate indexer flow (Phase 3): on app install and on `push`, chunk changed files, embed them, store vectors in `pgvector`, and update only what changed.\n\nRight now only the first box exists:\n\n```\nGitHub --> POST /webhook --> verify signature --> log \"PR #n opened\" --> 200\n```\n\n---\n\n## Tech stack\n\n| Layer | Choice | Why |\n|---|---|---|\n| Language | TypeScript | One language everywhere |\n| Runtime | Bun 1.4+ | Runs TypeScript directly, built-in test runner, no build step |\n| Web server | Hono | Tiny, typed, runs on Bun natively |\n| GitHub | `octokit` | Official SDK; GitHub App auth, webhooks, PR APIs |\n| LLM | Vercel AI SDK (decide in M3) | Provider-agnostic, streaming, typed |\n| Validation | `zod` | Validate untrusted LLM JSON and webhook payloads |\n| Database | Supabase Postgres + `pgvector` | Managed Postgres, vectors, auth |\n| DB access | `supabase-js` + SQL migrations | No ORM, plain SQL |\n| Vector search | SQL function `match_chunks` via `supabase.rpc()` | Simple and fast enough |\n| Queue | BullMQ + Redis (revisit in Phase 2) | Retries, backoff, concurrency |\n| Chunking | Line windows first, then `web-tree-sitter` (WASM) | Start dumb, improve later |\n| Dashboard | Next.js | Built last (Phase 5) |\n| Hosting | Railway/Render/Fly.io + Vercel | Always-on server + static dashboard |\n| Local dev | smee.io, Docker Compose, GitHub Actions CI | Real webhooks without a public IP |\n| Observability | `pino`, Sentry, Langfuse | Logs, errors, LLM traces |\n| Testing | `bun:test` now; vitest later if needed | Native and zero-config at this stage |\n\n### Bun note\n\nBun is installed **on Windows** and used from WSL through a small launcher (`~/.local/bin/bun` → `C:\\Users\\snigd\\.bun\\bin\\bun.exe`). There is no separate Linux Bun. Keep the project on the `C:` drive so Windows paths line up.\n\nBullMQ is officially a Node.js library. Bun compatibility is not guaranteed. In Phase 2 we will either run the worker on Node, switch to `pg-boss` (Postgres queue), or test BullMQ on Bun before committing.\n\n---\n\n## Roadmap\n\n| Phase | Goal | Milestones | Status | How you can tell it works |\n|---|---|---|---|---|\n| **0. Foundations** | Git, TypeScript, one Hono server that calls an LLM | — | Done | Server responds, LLM call returns text |\n| **1. Core loop** | A real review posted on a real PR | **M1** webhook + signature verification | **In progress** | Server logs `PR #n opened` |\n| | | **M2** installation auth, fetch diff, filter noise files | Next | Server logs the changed files of a PR |\n| | | **M3** LLM call + zod-validated findings | Planned | Terminal prints valid JSON findings |\n| | | **M4** post inline comments + summary | Planned | Comments appear on the PR |\n| **2. Reliability** | It survives real traffic | BullMQ + Redis, Supabase tables (`installations`, `repos`, `reviews`, `findings`), retries, rate limits, per-installation caps, `.reviewrc.json`, pino logging | Planned | Kill the worker mid-job; the job retries |\n| **3. Indexing / RAG** | Reviews understand the whole repo | Initial index, chunking, embeddings, pgvector, incremental updates on `push`, hybrid search + rerank, token-budgeted prompt | Planned | A review cites a function from another file |\n| **4. Quality** | Fewer false alarms, more real bugs | Noise filter, replies to follow-ups, `@mention` commands, eval harness (20–30 seeded PRs, measure caught bugs vs false alarms) | Planned | Eval score table before/after a prompt change |\n| **5. Product** | Other people can use it | Next.js dashboard, GitHub login, RLS, public app with free tier or BYOK, privacy/terms, deploy, README with diagram + demo GIF | Planned | A stranger installs the app and sees their reviews |\n\nRules for the build: one milestone at a time, no extra abstractions, no Turborepo, no ORM.\n\n---\n\n## Repo layout",
+      "similarity": 0.654434573518194
+    },
+    {
+      "id": 3,
+      "path": "README.md",
+      "start_line": 1,
+      "end_line": 60,
+      "content": "# BergeBot\n\nAn AI code reviewer that lives inside GitHub pull requests. Install the GitHub App, open a PR, and the bot posts inline review comments on the lines that matter.\n\nTagline: *BergeBot — a second pair of eyes for every diff.*\n\n**Status:** Phase 1, Milestone 1 — in progress. The bot does not review code yet.\n\n---\n\n## What it will do\n\n1. A developer opens or updates a pull request.\n2. GitHub sends a `pull_request` webhook to our server.\n3. The server verifies the signature, queues a job, and returns `200` fast.\n4. A worker fetches the diff and skips lockfiles, generated code, binaries and huge files.\n5. The worker retrieves related code from the repo index (RAG).\n6. The LLM receives the diff, the related code and the repo rules.\n7. The JSON answer is validated with zod.\n8. A noise filter drops style-only and low-value findings, and comments are capped per PR.\n9. Comments are posted as a single GitHub review with event `COMMENT` (never approve, never block).\n10. The result is saved to Postgres and shown in a dashboard.\n\n---\n\n## Current architecture\n\n```\nDeveloper opens a PR\n        |\n        v\n     GitHub  -- webhook -->  Hono server\n                                  |  verify x-hub-signature-256 on the raw body\n                                  |  enqueue job (Phase 2)\n                                  v\n                             Queue (Redis)                    [Phase 2]\n                                  |\n                                  v\n                               Worker\n                        1. fetch diff (skip noise files)       [M2]\n                        2. retrieve related code (RAG)         [Phase 3]\n                        3. call the LLM                        [M3]\n                        4. validate JSON with zod              [M3]\n                        5. filter noise, cap comments          [M4]\n                                  |\n                                  v\n                     GitHub review comments (event: COMMENT)   [M4]\n                                  |\n                                  v\n                          Supabase Postgres                    [Phase 2]\n```\n\nSeparate indexer flow (Phase 3): on app install and on `push`, chunk changed files, embed them, store vectors in `pgvector`, and update only what changed.\n\nRight now only the first box exists:\n\n```\nGitHub --> POST /webhook --> verify signature --> log \"PR #n opened\" --> 200\n```\n",
+      "similarity": 0.64351926972044
+    },
+    {
+      "id": 8,
+      "path": "package.json",
+      "start_line": 1,
+      "end_line": 1,
+      "content": "{}",
+      "similarity": 0.640018207665793
+    },
+    {
+      "id": 11,
+      "path": "server/tsconfig.json",
+      "start_line": 1,
+      "end_line": 30,
+      "content": "{\n  \"compilerOptions\": {\n    // Environment setup & latest features\n    \"lib\": [\"ESNext\"],\n    \"target\": \"ESNext\",\n    \"module\": \"Preserve\",\n    \"moduleDetection\": \"force\",\n    \"jsx\": \"react-jsx\",\n    \"allowJs\": true,\n    \"types\": [\"bun\"],\n\n    // Bundler mode\n    \"moduleResolution\": \"bundler\",\n    \"allowImportingTsExtensions\": true,\n    \"verbatimModuleSyntax\": true,\n    \"noEmit\": true,\n\n    // Best practices\n    \"strict\": true,\n    \"skipLibCheck\": true,\n    \"noFallthroughCasesInSwitch\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"noImplicitOverride\": true,\n\n    // Some stricter flags (disabled by default)\n    \"noUnusedLocals\": false,\n    \"noUnusedParameters\": false,\n    \"noPropertyAccessFromIndexSignature\": false\n  }\n}",
+      "similarity": 0.627190736531336
+    }
+  ]
+}
