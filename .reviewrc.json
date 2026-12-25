@@ -3,7 +3,7 @@
     "docs/**",
     "**/*.md",
     "**/*.snap",
-    "evals/cases/**",
+    "server/evals/cases/**",
     "client/public/**",
     ".github/ISSUE_TEMPLATE/**"
   ],
