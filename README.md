@@ -1,61 +1,37 @@
 # BergeBot
 
-An AI code reviewer that lives inside GitHub pull requests. Install the GitHub App, open a PR, and the bot posts inline review comments on the lines that matter.
+An AI code reviewer that lives inside GitHub pull requests. Install the GitHub App, open a PR, and the bot posts focused inline review comments and one-click code suggestions grounded in your repository's codebase.
 
 Tagline: *BergeBot — a second pair of eyes for every diff.*
 
-**Status:** Phase 1, Milestone 1 — in progress. The bot does not review code yet.
+**Status:** Phases 0–3 (`M1`–`M12`) are live (webhook verification, queued workers, Supabase `pgvector` codebase RAG, incremental index sync, `.reviewrc.json`, and inline PR reviews). Phase 4 (eval runner + noise filter) is in progress; Phase 5 (`web/` dashboard & production hardening) is next.
 
 ---
 
-## What it will do
+## How it works
 
-1. A developer opens or updates a pull request.
-2. GitHub sends a `pull_request` webhook to our server.
-3. The server verifies the signature, queues a job, and returns `200` fast.
-4. A worker fetches the diff and skips lockfiles, generated code, binaries and huge files.
-5. The worker retrieves related code from the repo index (RAG).
-6. The LLM receives the diff, the related code and the repo rules.
-7. The JSON answer is validated with zod.
-8. A noise filter drops style-only and low-value findings, and comments are capped per PR.
-9. Comments are posted as a single GitHub review with event `COMMENT` (never approve, never block).
-10. The result is saved to Postgres and shown in a dashboard.
+### 1. Pull request review flow (`REVIEW_QUEUE`)
 
----
+1. A developer opens a PR (`pull_request.opened`).
+2. Hono verifies `x-hub-signature-256` on the **raw** body using a timing-safe check, enqueues a deduplicated BullMQ job, and returns `200` fast.
+3. The worker checks monthly per-installation quotas, ensures the repo is indexed (queuing an index job on first sight), and loads `.reviewrc.json` from the repo's default branch.
+4. Diffs are budgeted (`MAX_FILES`, `MAX_FILE_PATCH_CHARS`, `MAX_PATCH_CHARS`), immutable noise files (`.env*`, `.pem`, `.key`, lockfiles) are always skipped, and sensitive path changes trigger a manual-review warning.
+5. `findRelatedCode` embeds diff queries with `gemini-embedding-001` and searches Supabase `pgvector` (`match_chunks` RPC, excluding files already in the PR, failing open on errors).
+6. Google Gemini (`ai` + `@ai-sdk/google`) receives the numbered diff, retrieved codebase chunks, and prompt rules, returning JSON validated strictly with `zod`.
+7. Results are posted as a single GitHub review with `event: "COMMENT"` — inline comments on diff lines (with ```` ```suggestion ```` blocks where applicable), unplaced findings rolled into the summary, and `@mention`s defanged. **BergeBot never auto-approves or blocks PRs.**
+8. Review counts and status are saved to Supabase Postgres.
 
-## Current architecture
+### 2. Codebase indexing & sync flow (`INDEX_QUEUE`)
 
-```
-Developer opens a PR
-        |
-        v
-     GitHub  -- webhook -->  Hono server
-                                  |  verify x-hub-signature-256 on the raw body
-                                  |  enqueue job (Phase 2)
-                                  v
-                             Queue (Redis)                    [Phase 2]
-                                  |
-                                  v
-                               Worker
-                        1. fetch diff (skip noise files)       [M2]
-                        2. retrieve related code (RAG)         [Phase 3]
-                        3. call the LLM                        [M3]
-                        4. validate JSON with zod              [M3]
-                        5. filter noise, cap comments          [M4]
-                                  |
-                                  v
-                     GitHub review comments (event: COMMENT)   [M4]
-                                  |
-                                  v
-                          Supabase Postgres                    [Phase 2]
-```
-
-Separate indexer flow (Phase 3): on app install and on `push`, chunk changed files, embed them, store vectors in `pgvector`, and update only what changed.
-
-Right now only the first box exists:
+- **Full index** runs on `installation.created`, `installation_repositories.added`, or on a repo's first PR. Files are filtered, split into overlapping line windows (`CHUNK_LINES=60`, `CHUNK_OVERLAP_LINES=10`), embedded (`768` dims), and stored in `chunks`.
+- **Incremental sync** runs on `push` to the default branch via GitHub's Compare API (`embed-before-delete` so a partial failure never wipes existing vectors), falling back to a full re-index on large/diverged history or partial-index recovery.
+- **Deletion cleanup** queues jobs on `installation.deleted` and `installation_repositories.removed` to delete stored chunks and repo metadata cleanly.
 
 ```
-GitHub --> POST /webhook --> verify signature --> log "PR #n opened" --> 200
+GitHub Webhook ──▶ Hono (:3000) ──▶ BullMQ (Redis)
+                   verify HMAC          │
+                   return 200           ├──▶ REVIEW_QUEUE ─▶ diff budget + pgvector RAG ─▶ Gemini + zod ─▶ GitHub COMMENT review
+                                        └──▶ INDEX_QUEUE  ─▶ chunk + gemini-embedding-001 ─▶ Supabase (chunks / repos)
 ```
 
 ---
@@ -64,28 +40,20 @@ GitHub --> POST /webhook --> verify signature --> log "PR #n opened" --> 200
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language | TypeScript | One language everywhere |
-| Runtime | Bun 1.4+ | Runs TypeScript directly, built-in test runner, no build step |
-| Web server | Hono | Tiny, typed, runs on Bun natively |
-| GitHub | `octokit` | Official SDK; GitHub App auth, webhooks, PR APIs |
-| LLM | Vercel AI SDK (decide in M3) | Provider-agnostic, streaming, typed |
-| Validation | `zod` | Validate untrusted LLM JSON and webhook payloads |
-| Database | Supabase Postgres + `pgvector` | Managed Postgres, vectors, auth |
-| DB access | `supabase-js` + SQL migrations | No ORM, plain SQL |
-| Vector search | SQL function `match_chunks` via `supabase.rpc()` | Simple and fast enough |
-| Queue | BullMQ + Redis (revisit in Phase 2) | Retries, backoff, concurrency |
-| Chunking | Line windows first, then `web-tree-sitter` (WASM) | Start dumb, improve later |
-| Dashboard | Next.js | Built last (Phase 5) |
-| Hosting | Railway/Render/Fly.io + Vercel | Always-on server + static dashboard |
-| Local dev | smee.io, Docker Compose, GitHub Actions CI | Real webhooks without a public IP |
-| Observability | `pino`, Sentry, Langfuse | Logs, errors, LLM traces |
-| Testing | `bun:test` now; vitest later if needed | Native and zero-config at this stage |
+| Runtime & Language | Bun `1.4+` + TypeScript | Runs TS directly with native `bun test` and strict compiler checks |
+| HTTP Server | Hono | Lightweight, typed webhook & health routes on Bun |
+| GitHub | `octokit` | Official GitHub App JWT/installation auth, webhooks, Compare & PR Review APIs |
+| LLM & Embeddings | Vercel AI SDK (`ai` + `@ai-sdk/google`) | Typed structured output (`gemini-*`) and `gemini-embedding-001` (`768` dims) |
+| Validation | `zod` | Validates env config, `.reviewrc.json`, and untrusted LLM JSON output |
+| Database & Vectors | Supabase Postgres + `pgvector` (`@supabase/supabase-js`) | Managed Postgres + `match_chunks` RPC with plain SQL migrations (no ORM) |
+| Queue | BullMQ + `ioredis` (Redis) | Retries, exponential backoff, rate limiting, and deduplicated job IDs |
+| Logging | `pino` (`pino-pretty` in dev) | Structured JSON logs with serialized error truncation |
+| Frontend (Phase 5) | Next.js 16 + Tailwind v4 + shadcn/ui | Landing page & RLS dashboard in `web/` |
+| Local Webhooks | `smee-client` | Forwards GitHub webhooks to `localhost:3000/webhook` |
 
-### Bun note
+### Bun note (Windows / WSL)
 
-Bun is installed **on Windows** and used from WSL through a small launcher (`~/.local/bin/bun` → `C:\Users\snigd\.bun\bin\bun.exe`). There is no separate Linux Bun. Keep the project on the `C:` drive so Windows paths line up.
-
-BullMQ is officially a Node.js library. Bun compatibility is not guaranteed. In Phase 2 we will either run the worker on Node, switch to `pg-boss` (Postgres queue), or test BullMQ on Bun before committing.
+In this setup Bun runs on Windows and is invoked from WSL via `~/.local/bin/bun` → `C:\Users\snigd\.bun\bin\bun.exe`. Keep the workspace on the `C:` drive so paths resolve consistently.
 
 ---
 
@@ -93,15 +61,12 @@ BullMQ is officially a Node.js library. Bun compatibility is not guaranteed. In 
 
 | Phase | Goal | Milestones | Status | How you can tell it works |
 |---|---|---|---|---|
-| **0. Foundations** | Git, TypeScript, one Hono server that calls an LLM | — | Done | Server responds, LLM call returns text |
-| **1. Core loop** | A real review posted on a real PR | **M1** webhook + signature verification | **In progress** | Server logs `PR #n opened` |
-| | | **M2** installation auth, fetch diff, filter noise files | Next | Server logs the changed files of a PR |
-| | | **M3** LLM call + zod-validated findings | Planned | Terminal prints valid JSON findings |
-| | | **M4** post inline comments + summary | Planned | Comments appear on the PR |
-| **2. Reliability** | It survives real traffic | BullMQ + Redis, Supabase tables (`installations`, `repos`, `reviews`, `findings`), retries, rate limits, per-installation caps, `.reviewrc.json`, pino logging | Planned | Kill the worker mid-job; the job retries |
-| **3. Indexing / RAG** | Reviews understand the whole repo | Initial index, chunking, embeddings, pgvector, incremental updates on `push`, hybrid search + rerank, token-budgeted prompt | Planned | A review cites a function from another file |
-| **4. Quality** | Fewer false alarms, more real bugs | Noise filter, replies to follow-ups, `@mention` commands, eval harness (20–30 seeded PRs, measure caught bugs vs false alarms) | Planned | Eval score table before/after a prompt change |
-| **5. Product** | Other people can use it | Next.js dashboard, GitHub login, RLS, public app with free tier or BYOK, privacy/terms, deploy, README with diagram + demo GIF | Planned | A stranger installs the app and sees their reviews |
+| **0. Foundations** | Repo, TypeScript, Hono health server + LLM test | — | **Done** | `/health` responds, LLM returns structured JSON |
+| **1. Core loop** | Real inline reviews posted on real PRs | **M1–M4** HMAC webhooks, Octokit diffs, Gemini + `zod`, inline `COMMENT` reviews | **Done** | Opening a PR posts inline suggestions + summary |
+| **2. Reliability** | Survives traffic, retries, limits, config | **M5–M8** BullMQ + Redis, Supabase (`installations`, `reviews`), `.reviewrc.json`, `pino`, monthly caps, sensitive-path alerts | **Done** | Worker restarts/retries mid-job; logs stay structured |
+| **3. Indexing / RAG** | Reviews use cross-file repo context | **M9–M12** 60-line overlapping chunks, `768`-dim `pgvector` (`chunks`, `repos`, `match_chunks`), incremental `push` sync, embed-before-delete, stale/partial tracking, queued uninstall cleanup | **Done** | PR worker logs `Related code selected` and cites repo files |
+| **4. Quality & Evals** | Fewer false alarms, measured bug recall | `capture.ts` + `score.ts` built; next: `run.ts` + seeded PR cases, noise filter, M13 AST/hybrid gate if evals show gaps | **In progress** | Eval scorecard compares recall & false positives before/after changes |
+| **5. Product** | Public multi-user readiness | BullMQ memory/stream caps, `web/` landing + GitHub-auth RLS dashboard, Gemini paid tier, deploy | **Next** | Anyone installs the App and views reviews in `web/` |
 
 Rules for the build: one milestone at a time, no extra abstractions, no Turborepo, no ORM.
 
@@ -109,76 +74,109 @@ Rules for the build: one milestone at a time, no extra abstractions, no Turborep
 
 ## Repo layout
 
-Only folders that exist are marked ✅.
-
 ```
-bergebot/
-├── server/              ✅ Hono server (webhook receiver, later worker)
-│   └── src/
-│       ├── index.ts          server entrypoint
-│       ├── github/           signature verification, Octokit auth, diffs
-│       ├── queue/            BullMQ jobs             (Phase 2)
-│       ├── review/           prompts, LLM, zod, noise filter
-│       ├── indexing/         chunking, embeddings     (Phase 3)
-│       └── db/               supabase client          (Phase 2)
-├── dashboard/           ⬜ Next.js                     (Phase 5; currently `site/`)
-├── evals/               ✅ test PRs + scoring          (Phase 4)
-├── docs/                ✅ explainer, notes
-├── docker-compose.yml   ✅ Postgres + Redis            (Phase 2)
-├── .gitignore           ✅
-└── README.md            ✅
+BergeBot/
+├── server/
+│   ├── src/
+│   │   ├── index.ts                 Hono entrypoint (:3000)
+│   │   ├── worker.ts                BullMQ review + index worker
+│   │   ├── env.ts                   Zod-validated env config
+│   │   ├── logger.ts                Pino logger + error serializer
+│   │   ├── routes/                  /health and /webhook handlers
+│   │   ├── github/                  GitHub App webhook wiring, diff filter, patch parser, PR review poster
+│   │   ├── queue/                   BullMQ Redis connection, reviewQueue, indexQueue
+│   │   ├── review/                  Prompt builder, diff budget, RAG retrieval, Gemini caller, PR handler
+│   │   ├── indexing/                Chunker, embedder, incremental planner, repo indexer + tests
+│   │   ├── config/                  Default-branch .reviewrc.json loader + cache
+│   │   └── db/                      Supabase client + installs, reviews, repos, chunks queries
+│   ├── evals/                       Eval capture, scorer, and unit tests (Phase 4)
+│   ├── supabase/                    Raw SQL migrations (0001–0006)
+│   ├── scripts/                     Local smee webhook proxy helper
+│   └── .env.example                 Documented server environment variables
+├── web/                             Next.js 16 app (Phase 5 landing + dashboard)
+├── docs/                            Architecture & RAG notes
+├── .github/CODEOWNERS               Review protection for sensitive server/config paths
+├── .reviewrc.json                   BergeBot's own review rules (dogfooding)
+└── README.md
 ```
 
 ---
 
-## Local setup (Milestone 1)
+## Local setup
 
-### 1. Install packages
+### 1. Prerequisites
+
+- **Bun 1.4+**
+- **Redis** running locally on port `6379` (matching `RedisPort=6379` in `server/.env`)
+- **Supabase** project with the `vector` extension enabled and migrations in `server/supabase/` (`0001_init.sql` through `0006_repos_stale_partial.sql`) applied in order
+- **GitHub App** with a downloaded `.pem` private key and webhook secret
+- **Google Gemini API key** from Google AI Studio
+
+### 2. Install dependencies
 
 ```bash
 cd server
-bun init -y
-bun add hono
-bun add -d typescript @types/bun
+bun install
 ```
 
-### 2. Environment variables
+### 3. Environment variables
 
-`server/.env` (never committed):
+Copy `server/.env.example` to `server/.env` and save your GitHub App private key as `server/private-key.pem` (both are gitignored — never commit secrets).
+
+Required variables in `server/.env`:
+
+- `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY_PATH=./private-key.pem`, `GITHUB_WEBHOOK_SECRET`
+- `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODEL`
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
+- `WEBHOOK_PROXY_URL` (your `https://smee.io/...` channel URL for local forwarding)
+
+Optional tuning defaults (diff budgets, `REVIEWS_PER_MINUTE`, `CHUNK_LINES`, `RETRIEVAL_ENABLED`, etc.) are documented in `server/.env.example`.
+
+### 4. Run locally
+
+Start these in three terminals inside `server/`:
 
 ```bash
-GITHUB_WEBHOOK_SECRET=<output of: openssl rand -hex 32>
-PORT=3000
-```
-
-Later phases add `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY_PATH`, `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`.
-
-### 3. Run
-
-```bash
+# Terminal 1 — HTTP webhook server (:3000)
 bun run dev
+
+# Terminal 2 — BullMQ review & indexing worker
+bun run worker
+
+# Terminal 3 — Forward GitHub webhooks via smee.io
+bun run smee
+```
+
+Verify the server is up:
+
+```bash
 curl http://localhost:3000/health
 ```
 
-### 4. Test with a fake signed webhook (no GitHub needed)
+### 5. Typecheck & unit tests
 
 ```bash
-bun run webhook:test
+cd server
+bun run typecheck
+bun test
 ```
 
-### 5. Test with a real PR
+### 6. GitHub App settings
 
-```bash
-bunx smee-client -u https://smee.io/<your-channel> -t http://localhost:3000/webhook
-```
+- **Webhook URL:** your smee.io URL (local dev) or deployed `/webhook` URL
+- **Webhook secret:** same value as `GITHUB_WEBHOOK_SECRET`
+- **Repository permissions:** **Pull requests: Read & write**, **Contents: Read-only**, **Metadata: Read-only**
+- **Subscribe to events:** **Pull request**, **Push**, **Installation repositories** (plus app installation events)
 
-GitHub App settings:
+---
 
-- Webhook URL: the smee URL
-- Webhook secret: same value as `GITHUB_WEBHOOK_SECRET`
-- Repository permissions: **Pull requests: Read & write**, **Contents: Read-only**, **Metadata: Read-only**
-- Events: **Pull request** (add **Push** in Phase 3)
-- Installed on: any account (public app)
+## Per-repo configuration (`.reviewrc.json`)
+
+Repositories can customize review noise filtering via a `.reviewrc.json` file on the default branch (see [`.reviewrc.json`](.reviewrc.json) in this repo):
+
+- `ignorePaths`: glob patterns excluded from review (security-sensitive files like `.env*`, `.pem`, `.key`, and lockfiles remain ignored regardless of repo config)
+- `extraSensitivePaths`: extra paths that trigger a manual-review warning banner
+- `limitComment`: whether to post a notice when monthly quota is reached
 
 ---
 
@@ -186,27 +184,28 @@ GitHub App settings:
 
 - Verify `x-hub-signature-256` on the **raw** body for every webhook. Never parse first.
 - Compare signatures with a timing-safe function.
-- Minimum GitHub permissions. Never log tokens, private keys or raw secrets.
-- Treat PR code, titles and comments as untrusted input — prompt injection lives there.
+- Minimum GitHub permissions. Never log tokens, private keys, or raw secrets.
+- Treat PR code, titles, paths, and `@mention`s as untrusted input — prompt injection lives there.
 - Give the LLM no tools that can execute commands or touch the network.
-- Server uses the Supabase **service role key**; the dashboard uses the anon key + RLS.
-- Each installation's data is isolated.
-- A public bot is a cost risk: per-installation limits or bring-your-own-key before launch.
+- Server uses the Supabase **secret key** (`SUPABASE_SECRET_KEY`); the dashboard uses the anon/publishable key + RLS.
+- Each installation's data is isolated, and uninstall/repo-removal webhooks queue cleanup of stored chunks.
+- Enforce per-installation caps before public multi-user launch.
 
 ---
 
 ## Notes and decisions
 
 - **Bun over Node** for development speed and a zero-config TypeScript runner.
-- **No ORM.** SQL migrations and typed `supabase-js` calls.
-- **No Turborepo.** Two apps (`server`, `dashboard`) do not need a monorepo tool.
-- **No auto-approve.** The bot only ever comments.
-- **Phase discipline.** Folders appear when their phase starts.
+- **No ORM.** Raw SQL migrations in `server/supabase/` and typed `supabase-js` calls.
+- **No Turborepo.** Two apps (`server`, `web`) do not need a monorepo tool.
+- **No auto-approve.** BergeBot only ever posts `COMMENT` reviews.
+- **Measure before tuning.** Eval cases (`server/evals/`) come before noise filters and AST/hybrid retrieval upgrades.
 
 ## Reference
 
-[AdarshVMore/AI-Code-Reviewer](https://github.com/AdarshVMore/AI-Code-Reviewer) (ReviewPilot, MIT) — Express + Next.js. Studied for `.reviewrc.json`, example review output, and deployment shape. No code is copied. Its own roadmap lists codebase memory and review-quality scoring as future work; those are exactly the parts this project builds (Phase 3 and Phase 4).
+[AdarshVMore/AI-Code-Reviewer](https://github.com/AdarshVMore/AI-Code-Reviewer) (ReviewPilot, MIT) — Express + Next.js. Studied for `.reviewrc.json`, example review output, and deployment shape. No code is copied. Codebase RAG (Phase 3) and automated review-quality evals (Phase 4) are built from scratch here.
 
 ## Docs
 
+- [`docs/RAG Explanations.md`](docs/RAG%20Explanations.md) — walkthrough of chunking, embeddings, and retrieval.
 - [`docs/explainer-bn.md`](docs/explainer-bn.md) — the original Bengali walkthrough of the whole system.
