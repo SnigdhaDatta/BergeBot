@@ -86,6 +86,23 @@ async function embedChunkBatch(
     }));
 }
 
+// Shared helper used by BOTH incremental and full indexing:
+// Embeds chunks in batches, pausing between batches when EMBED_BATCH_DELAY_MS > 0
+// so Gemini Free Tier (30k embed tokens/min) isn't exceeded on large updates.
+async function embedBatches(
+    chunks: { path: string; startLine: number; endLine: number; content: string }[],
+    meta: { installationId: number; repoId: number; commitSha: string },
+    onBatch: (rows: ChunkRow[]) => Promise<void>,
+) {
+    for (let i = 0; i < chunks.length; i += env.EMBED_BATCH_SIZE) {
+        if (i > 0 && env.EMBED_BATCH_DELAY_MS > 0) {
+            await Bun.sleep(env.EMBED_BATCH_DELAY_MS);
+        }
+        const batch = chunks.slice(i, i + env.EMBED_BATCH_SIZE);
+        await onBatch(await embedChunkBatch(batch, meta));
+    }
+}
+
 //function to chunk alll the code files of the default branch and  then embed them and keep them in the chunks table of the db
 export async function indexRepo(octokit:Octokit, data: IndexJobData){ //octokit: An authenticated GitHub API client.This allows our application to communicate with GitHub. data: The indexing job information
     const { installationId, repoId, owner, repo } = data;
@@ -160,10 +177,9 @@ export async function indexRepo(octokit:Octokit, data: IndexJobData){ //octokit:
                 // 2b. Embed all new chunks in memory BEFORE deleting old chunks from Supabase.
                 // Why: if Gemini fails/rate-limits here, no old chunks have been deleted yet, so RAG keeps working!
                 const embeddedRows: ChunkRow[] = [];
-                for (let i = 0; i < chunks.length; i += env.EMBED_BATCH_SIZE) {
-                    const batch = chunks.slice(i, i + env.EMBED_BATCH_SIZE);
-                    embeddedRows.push(...(await embedChunkBatch(batch, { installationId, repoId, commitSha })));
-                }
+                await embedBatches(chunks, { installationId, repoId, commitSha }, async (rows) => {
+                    embeddedRows.push(...rows);
+                });
 
                 // 2c. Delete old chunks ONLY for changed/removed/renamed paths (unchanged files stay untouched at their older commit_sha)
                 await deleteChunksForPaths(repoId, plan.deletePaths);
@@ -234,11 +250,8 @@ export async function indexRepo(octokit:Octokit, data: IndexJobData){ //octokit:
         const chunks = perFile.flat(); // Flatten the array of arrays returned by mapPool into a single array of chunks
         log.info({ chunks: chunks.length }, "Chunks created"); // Log the total number of chunks created from all selected files.
 
-        // Embed and insert chunks one batch at a time (keeps memory low on full repo index)
-        for(let i=0;i<chunks.length;i+=env.EMBED_BATCH_SIZE){
-            const batch = chunks.slice(i, i+env.EMBED_BATCH_SIZE);
-            await insertChunks(await embedChunkBatch(batch, { installationId, repoId, commitSha }));
-        }
+        // Embed and insert chunks one batch at a time (keeps memory low and paces under free-tier TPM)
+        await embedBatches(chunks, { installationId, repoId, commitSha }, insertChunks);
 
         //This removes the chunks belonging to older commits.
         await deleteChunksNotAtCommit(repoId, commitSha); // Delete any chunks in the database that are associated with this repository but not with the current commit SHA. This cleans up old chunks from previous commits that are no longer relevant.

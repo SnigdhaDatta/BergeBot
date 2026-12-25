@@ -39,8 +39,9 @@ const schema = z.object({
   // Embedding speccific configurations
   EMBEDDING_MODEL: z.string().default("gemini-embedding-001"), // The embedding model name. Example: "gemini-embedding-001"
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768), // The number of dimensions in the embedding vector. This should match the model's output size.
-  EMBED_MAX_PARALLEL_CALLS: z.coerce.number().int().positive().default(2), // The maximum number of parallel embedding calls to make. This can help speed up processing when embedding multiple chunks.
-  EMBED_BATCH_SIZE: z.coerce.number().int().positive().default(50), // The number of chunks to embed in each batch. This can help control the size of each batch and ensure that it fits within the model's input limits.
+  EMBED_MAX_PARALLEL_CALLS: z.coerce.number().int().positive().default(1), // Keep 1 on Gemini free tier to stay under embed TPM limits.
+  EMBED_BATCH_SIZE: z.coerce.number().int().positive().default(20), // Chunks per batch (20 stays safely under Gemini free-tier 30k embed TPM).
+  EMBED_BATCH_DELAY_MS: z.coerce.number().int().min(0).default(20_000), // Pause between embedding batches (ms); set 0 on Gemini paid tier.
   //chunking configurations
   CHUNK_LINES: z.coerce.number().int().positive().default(60), // The number of lines to include in each chunk. This can help control the size of each chunk and ensure that it fits within the model's input limits.
   CHUNK_OVERLAP_LINES: z.coerce.number().int().min(0).default(10), // The number of lines to overlap between chunks. 0 is allowed (no overlap). This helps keep context across chunk borders.
