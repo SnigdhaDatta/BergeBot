@@ -1,6 +1,16 @@
-// M10 chunker er unit test. Chalate: bun test
-// Ei test gulo asol file path / DB lagay na — shudhu chunkText() er logic check kore.
-// Prottek test e ekta nirdisto scenario ache (input -> expected line ranges/content).
+// -----------------------------------------------------------------------------
+// WHAT THIS TEST FILE DOES (tests: src/indexing/chunk.ts)
+// -----------------------------------------------------------------------------
+// Tests splitting code files into overlapping 60-line chunks:
+//   - Correct 1-based line ranges with overlap (1-60, 51-110, 101-150)
+//   - Empty/whitespace files skipped, short files kept as 1 chunk
+//   - Character-limit splits, minified 1-line slicing, Windows CRLF endings
+//   - Infinite-loop guard when overlap >= chunk lines
+//
+// Why needed: An off-by-one or infinite-loop bug here either freezes the
+// worker or sends empty/wrong-line chunks to Gemini embeddings.
+// Run: bun test src/indexing/chunk.test.ts
+// -----------------------------------------------------------------------------
 import { test, expect } from "bun:test";
 import { chunkText } from "./chunk";
 

@@ -11,3 +11,4 @@ private-key.pem
 # logs and OS noise
 *.log
 .DS_Store
+.vscode/
