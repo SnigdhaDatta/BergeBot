@@ -3,8 +3,6 @@ import { env } from "../env";
 import { log } from "../logger";
 import { enqueueReview } from "../queue/reviewQueue";
 import { enqueueIndex, enqueueDeleteInstallation, enqueueDeleteRepo } from "../queue/indexQueue";
-import { deleteChunksForInstallation, deleteChunksForRepo } from "../db/chunks";
-import { deleteRepo, deleteReposForInstallation } from "../db/repos";
 
 // .pem file ta text hishebe pori (Bun er file pora)
 const privateKey = await Bun.file(env.GITHUB_PRIVATE_KEY_PATH).text();
@@ -105,29 +103,6 @@ ghApp.webhooks.on("push", async ({payload})=> {
     return;
   }
   await queueIndexFor(installationId, [payload.repository]); // Only index the repo where the push happened
-});
-
-
-// App uninstall hole shob repo-r chunks aar repos row delete kori.
-// installations row rakhbo (usage history + reviews FK thakar jonno).
-ghApp.webhooks.on("installation.deleted", async ({ payload }) => {
-  const installationId = payload.installation.id;
-  await deleteChunksForInstallation(installationId);
-  await deleteReposForInstallation(installationId);
-  log.info({ installationId }, "Installation deleted, cleaned up chunks and repos");
-});
-
-// App install thaka obosthay keu specific repo remove korle tar chunks aar repos row delete kori.
-ghApp.webhooks.on("installation_repositories.removed", async ({ payload }) => {
-  const installationId = payload.installation.id;
-  for (const r of payload.repositories_removed) {
-    await deleteChunksForRepo(r.id);
-    await deleteRepo(r.id);
-  }
-  log.info(
-    { installationId, count: payload.repositories_removed.length },
-    "Repositories removed, cleaned up chunks and repos",
-  );
 });
 
 ghApp.webhooks.onError((err) => log.error({ err }, "Webhook error"));
