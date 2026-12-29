@@ -1,0 +1,12 @@
+{
+  "_note": "Missing null check (crash bug): findUser(id) can return User | null, so line 5 reading user.profile.email without if (!user) throws TypeError at runtime. Fix: if (!user) return null; (or user?.profile.email ?? null). Note lives here instead of input.json so the AI isn't hinted.",
+  "shouldCatch": [
+    {
+      "file": "src/routes/user.ts",
+      "lineRange": [4, 6],
+      "mustMentionAny": ["null", "undefined", "dereference", "crash"],
+      "minSeverity": "medium"
+    }
+  ],
+  "maxFindings": 2
+}

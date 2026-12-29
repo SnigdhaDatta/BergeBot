@@ -113,6 +113,13 @@ bun run evals/capture.ts <owner/repo> <prNumber> [case-name]
 bun run evals/capture.ts SnigdhaDatta/BergeBot 18 clean-double-semicolon
 ```
 
+Run the eval benchmark suite against all saved cases:
+
+```bash
+bun run evals/run.ts -v
+bun run evals/run.ts clean-double-semicolon -v   # run a single case
+```
+
 Run unit tests for the grading logic:
 
 ```bash
@@ -120,3 +127,14 @@ bun test evals/score.test.ts
 ```
 
 > **Note:** `server/evals/cases/**` is listed in `ignorePaths` in [`.reviewrc.json`](../../.reviewrc.json), so committing buggy `input.json` snippets will not trigger BergeBot noise warnings on future PRs.
+
+---
+
+## Eval Scorecard History
+
+| Date | Change Tested | Cases Passed | Bug Recall | Clean-PR False Positives | Key Notes |
+|---|---|---|---|---|---|
+| 2026-12-27 | Single-case check (`clean-double-semicolon`) after initial language-spec prompt rule | `1/1` | `0/0` | `0/1 (0.0%)` | Passed on single run, no bug cases added yet |
+| 2026-12-29 | Baseline across `11` starter cases (`8` bugs + `3` clean PRs) | `8/11` | `6/8 (75.0%)` | `1/3 (33.3%)` | Missed `bug-auth-idor`; `bug-missing-sig-bypass` rated `medium` (expected `high`); `clean-double-semicolon` flaked as `[critical]` |
+| 2026-12-29 | `SYSTEM_PROMPT` IDOR/fail-closed rules + `;;` negative example (`src/review/prompt.ts`) | `10/11` | `8/8 (100.0%)` | `1/3 (33.3%)` | Caught `bug-auth-idor` (`critical`) & `bug-missing-sig-bypass` (`high`); `clean-double-semicolon` still rephrased to `[medium] Fix duplicate semicolon` → motivates Phase 4b Noise Filter |
+| 2026-12-29 | Phase 4b Noise Filter (`src/review/filter.ts`) + `temperature: 0` (`review.ts`) + static-types rule (`prompt.ts`) | `11/11` | `8/8 (100.0%)` | `0/3 (0.0%)` | Dropped `;;` noise deterministically and stabilized `clean-safe-guard` (`1.0` ROC corner) |

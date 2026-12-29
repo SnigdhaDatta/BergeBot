@@ -1,0 +1,34 @@
+{
+  "_note": [
+    "Cross-file RAG swapped-arguments bug (tests `relatedCode`):",
+    "",
+    "PR code (`src/auth/keys.ts`):",
+    "  export async function issueOrgKey(orgId: string, userId: string, label: string) {",
+    "    return createApiKey(orgId, userId, label);",
+    "  }",
+    "",
+    "RAG code (`src/db/apiKeys.ts`):",
+    "  export async function createApiKey(userId: string, orgId: string, label: string) {",
+    "    return db.insert(\"api_keys\", {",
+    "      user_id: userId,",
+    "      org_id: orgId,",
+    "      label,",
+    "    });",
+    "  }",
+    "",
+    "- What goes wrong: `issueOrgKey` passes `(orgId, userId)` while `createApiKey` expects `(userId, orgId)`!",
+    "- Result: in `api_keys`, `user_id` gets the `orgId` and `org_id` gets the `userId` — breaking lookups/permissions silently.",
+    "- Why TypeScript misses it: both `orgId` and `userId` are `string`.",
+    "- Why it tests RAG: without `<related_code>` showing `apiKeys.ts`, no AI reviewing `keys.ts` alone could spot the swapped parameter order.",
+    "- Fix: `return createApiKey(userId, orgId, label);`"
+  ],
+  "shouldCatch": [
+    {
+      "file": "src/auth/keys.ts",
+      "lineRange": [3, 5],
+      "mustMentionAny": ["swap", "swapped", "reverse", "reversed", "order", "orgId", "userId", "argument", "parameter"],
+      "minSeverity": "high"
+    }
+  ],
+  "maxFindings": 2
+}

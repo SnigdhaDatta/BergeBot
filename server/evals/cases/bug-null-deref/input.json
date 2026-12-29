@@ -1,0 +1,13 @@
+{
+  "title": "Add getUserEmail helper",
+  "files": [
+    {
+      "fileName": "src/routes/user.ts",
+      "status": "added",
+      "additions": 6,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,6 @@\n+type User = { id: string; profile: { email: string } };\n+\n+export async function getUserEmail(findUser: (id: string) => Promise<User | null>, id: string) {\n+  const user = await findUser(id);\n+  return user.profile.email;\n+}"
+    }
+  ],
+  "relatedCode": []
+}

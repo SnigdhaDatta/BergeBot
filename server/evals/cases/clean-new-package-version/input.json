@@ -1,0 +1,13 @@
+{
+  "title": "Upgrade TypeScript, Hono, and Zod versions",
+  "files": [
+    {
+      "fileName": "server/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "patch": "@@ -8,9 +8,11 @@\n   \"devDependencies\": {\n     \"@types/bun\": \"^1.4.4\",\n-    \"typescript\": \"^5.9.0\"\n+    \"typescript\": \"^7.0.2\"\n   },\n   \"dependencies\": {\n-    \"hono\": \"^4.10.0\",\n-    \"zod\": \"^3.25.0\"\n+    \"hono\": \"^4.13.19\",\n+    \"zod\": \"^4.6.7\"\n   }"
+    }
+  ],
+  "relatedCode": []
+}

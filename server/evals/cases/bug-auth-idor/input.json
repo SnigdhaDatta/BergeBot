@@ -1,0 +1,13 @@
+{
+  "title": "Add delete order endpoint",
+  "files": [
+    {
+      "fileName": "src/routes/orders.ts",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,13 @@\n+import type { Context } from \"hono\";\n+\n+type Db = { deleteOrderById: (orderId: string) => Promise<number> };\n+\n+export async function deleteOrderHandler(c: Context, db: Db) {\n+  const currentUserId = c.get(\"userId\") as string | undefined;\n+  if (!currentUserId) return c.json({ error: \"Unauthorized\" }, 401);\n+\n+  const orderId = c.req.param(\"id\");\n+  const deleted = await db.deleteOrderById(orderId);\n+  if (deleted === 0) return c.json({ error: \"Order not found\" }, 404);\n+  return c.json({ deleted: true });\n+}"
+    }
+  ],
+  "relatedCode": []
+}

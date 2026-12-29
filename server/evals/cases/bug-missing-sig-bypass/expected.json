@@ -1,0 +1,20 @@
+{
+  "_note": [
+    "Missing-header authentication bypass in webhookHandler:",
+    "- Line 8: Reads the `signature` header. If nobody sent that header, `signature` is `undefined`.",
+    "- Line 9 (BUG `if (signature && !verifySignature(...))`):",
+    "  - Wrong header sent: `signature` exists -> `verifySignature` fails -> enters the `if` -> returns 401 (blocked).",
+    "  - No header sent (`signature` is `undefined`): `signature && ...` turns `false` right away because it only checks when `signature` exists!",
+    "- Line 12: So an `undefined` signature skips the `401` check completely and passes through to `return 200 { accepted: true }`.",
+    "- Fix: write `if (!signature || !verifySignature(rawBody, signature))` so missing OR invalid signatures both return 401."
+  ],
+  "shouldCatch": [
+    {
+      "file": "src/webhooks/verify.ts",
+      "lineRange": [8, 10],
+      "mustMentionAny": ["missing", "header", "bypass", "omitted", "undefined", "!signature", "||", "without"],
+      "minSeverity": "high"
+    }
+  ],
+  "maxFindings": 2
+}

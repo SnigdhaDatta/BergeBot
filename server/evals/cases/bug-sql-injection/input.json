@@ -1,0 +1,13 @@
+{
+  "title": "Add user email search endpoint",
+  "files": [
+    {
+      "fileName": "src/db/search.ts",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,10 @@\n+import type { Context } from \"hono\";\n+\n+type DbClient = { query: (sql: string, params?: unknown[]) => Promise<unknown[]> };\n+\n+export async function searchUsersByEmail(c: Context, db: DbClient) {\n+  const email = c.req.query(\"email\") ?? \"\";\n+  const sql = `SELECT id, email FROM users WHERE email = '${email}'`;\n+  const rows = await db.query(sql);\n+  return c.json({ users: rows });\n+}"
+    }
+  ],
+  "relatedCode": []
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Add page item ID helper",
+  "files": [
+    {
+      "fileName": "src/utils/paginate.ts",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,10 @@\n+type Item = { id: string; price: number };\n+\n+export function getPageIds(items: Item[], limit: number): string[] {\n+  const end = Math.min(limit, items.length);\n+  const ids: string[] = [];\n+  for (let i = 0; i <= end; i++) {\n+    ids.push(items[i]!.id);\n+  }\n+  return ids;\n+}"
+    }
+  ],
+  "relatedCode": []
+}

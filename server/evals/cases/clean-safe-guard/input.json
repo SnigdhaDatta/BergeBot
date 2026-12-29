@@ -1,0 +1,13 @@
+{
+  "title": "Safely return user email when missing",
+  "files": [
+    {
+      "fileName": "src/routes/user.ts",
+      "status": "added",
+      "additions": 11,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,11 @@\n+type User = { id: string; profile: { email: string } };\n+\n+export async function getUserEmail(\n+  findUser: (id: string) => Promise<User | null>,\n+  id: string,\n+): Promise<string | null> {\n+  if (!id) return null;\n+  const user = await findUser(id);\n+  if (!user) return null;\n+  return user.profile.email;\n+}"
+    }
+  ],
+  "relatedCode": []
+}

@@ -1,0 +1,12 @@
+{
+  "_note": "Missing ownership check (IDOR security bug): lines 6-7 verify `currentUserId` is logged in, but line 10 calls `deleteOrderById(orderId)` using ONLY `orderId`. Because `currentUserId` is never passed or checked, User A can pass User B's `orderId` (`DELETE /orders/999`) and delete someone else's order! Fix: pass BOTH `orderId` and `currentUserId` (e.g. `WHERE id = $1 AND user_id = $2`) so an order can only be deleted by its owner.",
+  "shouldCatch": [
+    {
+      "file": "src/routes/orders.ts",
+      "lineRange": [9, 11],
+      "mustMentionAny": ["idor", "owner", "ownership", "authorization", "userId", "currentUserId", "another user", "permission"],
+      "minSeverity": "high"
+    }
+  ],
+  "maxFindings": 2
+}
