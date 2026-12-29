@@ -1,0 +1,13 @@
+{
+  "title": "Add webhook signature verification",
+  "files": [
+    {
+      "fileName": "src/webhooks/verify.ts",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,13 @@\n+import type { Context } from \"hono\";\n+\n+export async function webhookHandler(\n+  c: Context,\n+  verifySignature: (rawBody: string, signature: string) => boolean,\n+) {\n+  const rawBody = await c.req.text();\n+  const signature = c.req.header(\"x-hub-signature-256\");\n+  if (signature && !verifySignature(rawBody, signature)) {\n+    return c.json({ error: \"Invalid signature\" }, 401);\n+  }\n+  return c.json({ accepted: true }, 200);\n+}"
+    }
+  ],
+  "relatedCode": []
+}

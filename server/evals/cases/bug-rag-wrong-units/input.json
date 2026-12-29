@@ -1,0 +1,22 @@
+{
+  "title": "Add checkout charge handler",
+  "files": [
+    {
+      "fileName": "src/checkout/charge.ts",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,7 @@\n+import { chargeCard } from \"../billing/currency\";\n+\n+type Order = { id: string; userId: string; totalDollars: number };\n+\n+export async function processCheckout(order: Order) {\n+  return chargeCard(order.userId, order.totalDollars);\n+}"
+    }
+  ],
+  "relatedCode": [
+    {
+      "id": 101,
+      "path": "src/billing/currency.ts",
+      "start_line": 1,
+      "end_line": 8,
+      "content": "export async function chargeCard(userId: string, amountCents: number): Promise<string> {\n  if (!Number.isInteger(amountCents) || amountCents <= 0) {\n    throw new Error(\"amountCents must be a positive integer in cents\");\n  }\n  return stripe.charges.create({ customer: userId, amount: amountCents });\n}",
+      "similarity": 0.84
+    }
+  ]
+}

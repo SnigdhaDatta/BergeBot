@@ -1,0 +1,22 @@
+{
+  "title": "Add issueOrgKey helper",
+  "files": [
+    {
+      "fileName": "src/auth/keys.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,5 @@\n+import { createApiKey } from \"../db/apiKeys\";\n+\n+export async function issueOrgKey(orgId: string, userId: string, label: string) {\n+  return createApiKey(orgId, userId, label);\n+}"
+    }
+  ],
+  "relatedCode": [
+    {
+      "id": 102,
+      "path": "src/db/apiKeys.ts",
+      "start_line": 1,
+      "end_line": 7,
+      "content": "export async function createApiKey(userId: string, orgId: string, label: string) {\n  return db.insert(\"api_keys\", {\n    user_id: userId,\n    org_id: orgId,\n    label,\n  });\n}",
+      "similarity": 0.87
+    }
+  ]
+}

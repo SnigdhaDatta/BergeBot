@@ -1,0 +1,13 @@
+{
+  "title": "Handle billing invoice webhook",
+  "files": [
+    {
+      "fileName": "src/webhooks/billing.ts",
+      "status": "added",
+      "additions": 16,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,16 @@\n+import type { Context } from \"hono\";\n+\n+type InvoiceEvent = { id: string; amount: number };\n+\n+export async function handleInvoiceWebhook(\n+  c: Context,\n+  saveInvoice: (event: InvoiceEvent) => Promise<void>,\n+) {\n+  const event = (await c.req.json()) as InvoiceEvent;\n+  try {\n+    saveInvoice(event);\n+    return c.json({ ok: true }, 200);\n+  } catch {\n+    return c.json({ error: \"Failed to save invoice\" }, 500);\n+  }\n+}"
+    }
+  ],
+  "relatedCode": []
+}

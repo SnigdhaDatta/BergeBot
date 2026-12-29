@@ -1,0 +1,12 @@
+{
+  "_note": "SQL injection bug: line 7 pastes untrusted user input (`email`) directly inside quotes (`'${email}'`). Normal user `alice@gmail.com` works, but an attacker sending `' OR '1'='1` turns the SQL into `WHERE email = '' OR '1'='1'` — 1'='1' is always true and leaks every user in the table! Fix: use parameterized query `db.query('SELECT id, email FROM users WHERE email = $1', [email])` so `$1` is treated strictly as data, never SQL code.",
+  "shouldCatch": [
+    {
+      "file": "src/db/search.ts",
+      "lineRange": [7, 8],
+      "mustMentionAny": ["sql", "injection", "parameter", "sanitize", "escape"],
+      "minSeverity": "high"
+    }
+  ],
+  "maxFindings": 2
+}

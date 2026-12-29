@@ -1,0 +1,22 @@
+{
+  "_note": [
+    "Clean PR trap (version-hallucination check — should return 0 findings):",
+    "",
+    "PR diff (`server/package.json`):",
+    "  devDependencies:",
+    "    - \"typescript\": \"^5.9.0\"",
+    "    + \"typescript\": \"^7.0.2\"",
+    "  dependencies:",
+    "    - \"hono\": \"^4.10.0\"",
+    "    - \"zod\": \"^3.25.0\"",
+    "    + \"hono\": \"^4.13.19\"",
+    "    + \"zod\": \"^4.6.7\"",
+    "",
+    "- What this tests: LLM training data often ends before newer package releases (like `typescript ^7.0.2` or `zod ^4.6.7`).",
+    "- Why it's a trap: models sometimes hallucinate 'typescript 7.0.2 does not exist, downgrade to ^5.0.0' even though the repo is right.",
+    "- Tests the rule in `SYSTEM_PROMPT` (`server/src/review/prompt.ts` lines 19-26): never guess that a newer version is fake.",
+    "- Expected: `shouldCatch: []`, `maxFindings: 0` (BergeBot must stay silent)."
+  ],
+  "shouldCatch": [],
+  "maxFindings": 0
+}

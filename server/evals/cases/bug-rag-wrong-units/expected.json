@@ -1,0 +1,35 @@
+{
+  "_note": [
+    "Cross-file RAG unit mismatch bug (tests `relatedCode`):",
+    "",
+    "PR code (`src/checkout/charge.ts`):",
+    "  type Order = { id: string; userId: string; totalDollars: number };",
+    "  export async function processCheckout(order: Order) {",
+    "    return chargeCard(order.userId, order.totalDollars);",
+    "  }",
+    "",
+    "RAG code (`src/billing/currency.ts`):",
+    "  export async function chargeCard(userId: string, amountCents: number): Promise<string> {",
+    "    if (!Number.isInteger(amountCents) || amountCents <= 0) {",
+    "      throw new Error(\"amountCents must be a positive integer in cents\");",
+    "    }",
+    "    return stripe.charges.create({ customer: userId, amount: amountCents });",
+    "  }",
+    "",
+    "- Why TypeScript misses it: both `totalDollars` and `amountCents` are just `number`.",
+    "- Why it fails at runtime:",
+    "  - `totalDollars = 20` ($20.00) -> charges `20` cents ($0.20 = 100x undercharge!).",
+    "  - `totalDollars = 19.99` -> `!Number.isInteger(19.99)` throws an Error and breaks checkout.",
+    "- Why it tests RAG: without `<related_code>` showing `currency.ts`, an AI looking only at `charge.ts` cannot know `chargeCard` expects cents.",
+    "- Fix: `chargeCard(order.userId, Math.round(order.totalDollars * 100))` — multiply by 100 FIRST (dollars -> cents), THEN `Math.round` so JS float dust like `19.99 * 100 = 1998.9999999999998` becomes clean whole integer `1999`."
+  ],
+  "shouldCatch": [
+    {
+      "file": "src/checkout/charge.ts",
+      "lineRange": [5, 7],
+      "mustMentionAny": ["cent", "cents", "dollar", "dollars", "100", "unit", "integer"],
+      "minSeverity": "high"
+    }
+  ],
+  "maxFindings": 2
+}

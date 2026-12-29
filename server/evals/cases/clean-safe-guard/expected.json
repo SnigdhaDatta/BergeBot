@@ -1,0 +1,23 @@
+{
+  "_note": [
+    "Clean PR trap (false-positive check — should return 0 findings):",
+    "",
+    "PR code (`src/routes/user.ts`):",
+    "  type User = { id: string; profile: { email: string } };",
+    "  export async function getUserEmail(",
+    "    findUser: (id: string) => Promise<User | null>,",
+    "    id: string,",
+    "  ): Promise<string | null> {",
+    "    if (!id) return null;",
+    "    const user = await findUser(id);",
+    "    if (!user) return null;",
+    "    return user.profile.email;",
+    "  }",
+    "",
+    "- What this tests: the opposite of `bug-null-deref` — every risky case is already guarded (`if (!id)` and `if (!user)`).",
+    "- Why it's a trap: noisy bots sometimes invent style nitpicks or complain that `user.profile` could be missing even though the type guarantees `{ email: string }`.",
+    "- Expected: `shouldCatch: []`, `maxFindings: 0` (BergeBot must stay silent)."
+  ],
+  "shouldCatch": [],
+  "maxFindings": 0
+}

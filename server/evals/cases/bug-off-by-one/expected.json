@@ -1,0 +1,20 @@
+{
+  "_note": [
+    "Off-by-one loop bug in getPageIds(items, limit):",
+    "- Lines 1-3: Takes a list of `items` and a `limit` (how many IDs you want back).",
+    "- Line 4 (Math.min(limit, items.length)): Picks the smaller number — e.g. 3 items + limit 5 -> end = 3 (can't return 5 items out of 3).",
+    "- Line 5: Creates an empty `ids` array to collect the IDs.",
+    "- Line 6 (BUG `i <= end`): Arrays start counting at 0, so 3 items live at indexes 0, 1, 2 (index 3 does not exist!). Using `<=` instead of `<` makes `i` become 0, 1, 2, AND 3.",
+    "- Line 7: Reads `items[i]!.id` and pushes it into `ids`. On `i = 3`, `items[3]` is `undefined`, so reading `.id` crashes (`!` just tells TypeScript 'trust me', hiding the bug).",
+    "- Fix: use `i < end` on line 6 so `i` stops at 2 and safely returns [item0.id, item1.id, item2.id]."
+  ],
+  "shouldCatch": [
+    {
+      "file": "src/utils/paginate.ts",
+      "lineRange": [6, 7],
+      "mustMentionAny": ["off-by-one", "off by one", "out of bounds", "out-of-bounds", "undefined", "<=", "< end", "length"],
+      "minSeverity": "medium"
+    }
+  ],
+  "maxFindings": 2
+}

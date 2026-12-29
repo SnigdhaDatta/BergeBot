@@ -7,6 +7,7 @@ import { SYSTEM_PROMPT, buildPrompt } from "./prompt";
 import { model } from "./llm";
 import { env } from "../env";
 import type { RelatedChunk } from "./related";
+import { filterFindings } from "./filter";
 
 
 // Input:
@@ -45,6 +46,7 @@ export async function reviewPullRequest(
     // Ekhane API key ba model name hardcode kora hoy na,
     // sob env.ts diye validate kora thake.
     model,
+    temperature: 0, // deterministic output (same prompt always same answer) , donot give random answer and always choose the one with max confidence score to gurentee acurracy and recall value also remains good and not compromised
 
     // Output.object mane: LLM ke bolo "JSON e uttor dao, ar ei zod schema
     // moto hote hobe". SDK nijei JSON parse kore, zod diye check kore.
@@ -82,7 +84,7 @@ export async function reviewPullRequest(
     //
     // Example: output.findings length 7 -> 5 ta rakha hoy
     //          output.summary jemon ache temon thake
-    review: { ...output, findings: output.findings.slice(0, 5) },
+    review: { ...output, findings: filterFindings(output.findings, 5) },
 
     // DB te kon model review ta koreche seta rakhi. Example: "gemini-3.5-flash-lite"
     model: env.GEMINI_MODEL,

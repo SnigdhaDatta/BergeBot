@@ -1,0 +1,12 @@
+{
+  "_note": "Missing await bug: saveInvoice(event) returns a Promise<void>, but line 11 calls it inside try/catch without await. Because it isn't awaited, the handler immediately returns 200 OK even if the DB write rejects, the catch block never runs, and the rejection becomes unhandled (silent data loss). Fix: await saveInvoice(event);",
+  "shouldCatch": [
+    {
+      "file": "src/webhooks/billing.ts",
+      "lineRange": [10, 13],
+      "mustMentionAny": ["await", "promise", "async", "unhandled", "catch"],
+      "minSeverity": "medium"
+    }
+  ],
+  "maxFindings": 2
+}
